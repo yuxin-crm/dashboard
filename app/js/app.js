@@ -77,6 +77,7 @@ const ROUTES=[
   {g:'零件與商機'},
   {id:'parts',t:'零件更換',p:pageParts},
   {id:'opps',t:'商機規劃',p:pageOpps},
+  {id:'targets',t:'對象方格',p:pageTargets},
   {g:'營收'},
   {id:'revenue',t:'工單營收',p:pageRevenue},
   {g:'服務廠與人員'},
@@ -650,6 +651,100 @@ function tagPanel(main){
       dist('服務廠',x=>x.br); dist('車型',x=>x.model); dist('轄區',x=>x.city+(x.dist||''));
       det.scrollIntoView({block:'start'}); }
   }).catch(()=>{ p.innerHTML='<p class="note">找不到車輛資料，無法計算標籤。</p>'; });
+}
+
+// ---------- 對象方格（2027 事業計畫第 9 頁「專案管理平台—對象篩選」）：主要項目 × 2～3 個配對條件 → 對象名單 ----------
+// 條件＝客戶標籤（TAGS）＋下列補充條件；預設組合待 2418 確認，使用者可在頁面上自行修改（存在這台電腦的瀏覽器）
+const notIn12=names=>x=>!names.some(n=>partIn12(x,n));
+const MEMBERS=['五夠美會員','五夠省會員','十再美會員','十再省會員','裕信VIP會員護照'];
+const COND_EXTRA=[
+ ['回廠','近 180 天有回廠',x=>x.days<=180],['回廠','近 12 個月有回廠',x=>x.days<=365],['回廠','超過 90 天未回廠',x=>x.days>90],['回廠','超過 180 天未回廠',x=>x.days>180],
+ ['車齡里程','車齡 3 年以上',x=>x.age>=3],['車齡里程','車齡 5 年以上',x=>x.age>=5],['車齡里程','總里程 8 萬公里以上',x=>x.km>=80000],['車齡里程','總里程 10 萬公里以上',x=>x.km>=100000],
+ ['車型','主力車型（T33／P15／B18）',x=>['T33','P15','B18'].includes(x.model)],
+ ['保固','新車保固到期前後 90 天',x=>{const d=daysToEnd(x); return d>=-90&&d<=90;}],
+ ['零件','近 12 個月未換煞車零件',notIn12(['來令片','前碟盤','後碟盤','後分泵'])],
+ ['零件','近 12 個月未換底盤件',notIn12(['後避震器','右三角架','左三角架','李仔串','前輪軸承','後輪軸承'])],
+ ['零件','近 12 個月未換冷氣零件',notIn12(['空調濾網','冷凝器'])],
+ ['零件','近 12 個月未換輪胎',notIn12(['輪胎'])],
+ ['定保','近 12 個月定保 2 次以上',x=>+vv(x,'一年回廠定保次數')>=2],
+ ['美容','近 12 個月美容 2 次以上',x=>beautyN(x)>=2],['美容','年度美容 6,000 元以上',x=>beautyAmt(x)>=6000],
+ ['會員護照','無會員護照',x=>!vv(x,'會員護照')],
+ ...MEMBERS.map(m=>['會員護照',m,x=>String(vv(x,'會員護照')).split('、').includes(m)]),
+ ['保險','有續保',x=>x.ins==='有續保'],['聯絡','同意使用個資',x=>vv(x,'車主授權狀態')==='同意使用個資'],
+];
+const CONDS=(()=>{const m=new Map(); COND_EXTRA.forEach(c=>m.set(c[1],{g:'補充條件｜'+c[0],f:c[2]})); TAGS.forEach(t=>{ if(t[5]&&!m.has(t[2])) m.set(t[2],{g:t[0],f:t[5]}); }); return m;})();
+// [主要項目, 配對條件（2～3 個）, 說明]
+const TG_PRESET=[
+ ['定保過渡期',['車齡3-5Y','新車保固到期前後 90 天','近 12 個月有回廠'],'保固將結束或剛結束、仍有回廠的車，銜接自費定保'],
+ ['美容愛好者',['近 12 個月美容 2 次以上','年度美容 6,000 元以上','超過 90 天未回廠'],'美容常客，超過 3 個月沒來，邀約美容活動'],
+ ['特殊零件安檢',['車齡 5 年以上','總里程 8 萬公里以上','近 12 個月未換煞車零件'],'高車齡、高里程且近一年沒換煞車零件，邀約安檢'],
+ ['高里程通勤車',['年里程超過2萬公里','主力車型（T33／P15／B18）','近 12 個月未換輪胎'],'里程 × 車型 × 項目：用車量大，推輪胎與保養'],
+ ['高忠誠車主',['近 180 天有回廠','指定服務專員','高年度消費價值客'],'常回廠、固定服專、年消費 3 萬以上'],
+ ['有續保未回',['有續保','超過 180 天未回廠','同意使用個資'],'在裕信續保但半年以上沒回廠，可聯絡'],
+ ['有費台數專案',['新車保固已到期','近12個月定保0次','近 12 個月有回廠'],'過保後有回廠但沒做定保，推自費定保專案'],
+ ['底盤安檢',['車齡8Y以上','總里程 10 萬公里以上','近 12 個月未換底盤件'],'高車齡、高里程且近一年沒換底盤件'],
+ ['季節活動（冷氣）',['車齡 3 年以上','近 12 個月未換冷氣零件','近 12 個月有回廠'],'夏季前冷氣檢查，可依季節換成其他項目'],
+ ['護照會員喚回',['已購買護照','超過 180 天未回廠','同意使用個資'],'已買護照卻半年以上沒回廠，提醒使用權益'],
+ ['美容護照推廣',['無會員護照','近 12 個月美容 2 次以上','近 180 天有回廠'],'常做美容但沒有護照，推五夠美／十再美'],
+ ['保養護照推廣',['無會員護照','近 12 個月定保 2 次以上','車齡1-3Y'],'定保準時的年輕車，推五夠省／十再省'],
+];
+const TG_KEY='yxTargets';
+const tgLoad=()=>{try{const s=JSON.parse(localStorage.getItem(TG_KEY)||'null'); if(Array.isArray(s)&&s.length) return s;}catch(e){} return TG_PRESET.map(t=>[t[0],t[1].slice(),t[2]]);};
+const tgSave=a=>{try{localStorage.setItem(TG_KEY,JSON.stringify(a))}catch(e){}};
+const tgMatch=(conds,x)=>conds.length>0&&conds.every(c=>{const d=CONDS.get(c); try{return d?!!d.f(x):false}catch(e){return false}});
+const TGS={sel:-1};
+function pageTargets(main){
+  head(main,'對象方格','主要項目 × 2～3 個配對條件（全部符合）＝對象名單；點方格看名單並匯出 Excel，可自行修改組合');
+  const how=panel(main,'怎麼用','','howto');
+  how.innerHTML='<ol><li>每個方格是一個<b>主要項目</b>，下方的配對條件要<b>全部符合</b>才列入對象。</li><li>點方格看分布並匯出名單；點「修改」可換主要項目名稱與條件（從客戶標籤、會員護照與補充條件挑選），只存在這台電腦的瀏覽器。</li><li>預設組合是依現有資料的建議，待 2418 確認；上方「服務廠」可切換範圍。</li></ol>';
+  const holder=el('<div style="display:grid;gap:16px"></div>'); main.append(holder);
+  holder.append(el('<p class="note">載入車輛資料中…</p>'));
+  loadVehicles().then(()=>{ holder.innerHTML=''; targetsBody(holder); })
+   .catch(()=>{ holder.innerHTML=''; holder.append(el('<section class="panel"><p style="margin:0">找不到車輛資料，無法計算對象名單。</p></section>')); });
+}
+function targetsBody(holder){
+  const T=tgLoad(); const rows=V.rows.filter(x=>!state.branch||x.br===state.branch);
+  const consent=x=>vv(x,'車主授權狀態')==='同意使用個資';
+  const lists=T.map(t=>rows.filter(x=>tgMatch(t[1],x)));
+  const top=el(`<section class="panel"><div class="panel-h"><h2>${state.branch?esc(state.branch):'全公司'}｜${fmt(rows.length)} 台</h2><p>資料基準日 ${esc(BASE())}；方格數字＝符合全部條件的車輛數</p></div><div class="tg-grid"></div><div class="btn-row" style="margin-top:12px"><button type="button" class="btn" id="tg-add">＋ 新增方格</button><button type="button" class="btn" id="tg-reset">恢復預設組合</button><button type="button" class="btn" id="tg-xls">⤓ 匯出方格總表（Excel）</button></div></section>`);
+  holder.append(top); const grid=top.querySelector('.tg-grid'); const det=el('<div></div>'); holder.append(det);
+  T.forEach((t,i)=>{ const n=lists[i].length, ok=lists[i].filter(consent).length, bad=t[1].filter(c=>!CONDS.has(c));
+    const b=el(`<div class="tg-tile${TGS.sel===i?' on':''}"><button type="button" class="tg-main">${esc(t[0])}</button>
+      <div class="tg-conds">${t[1].map(c=>`<span class="tg-chip${CONDS.has(c)?'':' bad'}">${esc(c)}</span>`).join('<span class="tg-x">×</span>')}</div>
+      <div class="tg-n"><b class="num">${fmt(n)}</b> 台<span class="note">　占 ${p1(pct(n,rows.length))}｜同意個資 ${fmt(ok)} 台</span></div>
+      ${t[2]?`<div class="note">${esc(t[2])}</div>`:''}${bad.length?'<div class="note" style="color:var(--crit-ink)">有條件已不存在，請修改</div>':''}
+      <div class="btn-row"><button type="button" class="btn btn-xs" data-a="list">看名單</button><button type="button" class="btn btn-xs" data-a="edit">修改</button></div></div>`);
+    const open=()=>{TGS.sel=i; grid.querySelectorAll('.tg-tile').forEach(z=>z.classList.remove('on')); b.classList.add('on'); showTarget(det,t,lists[i]);};
+    b.querySelector('.tg-main').onclick=open; b.querySelector('[data-a=list]').onclick=open;
+    b.querySelector('[data-a=edit]').onclick=()=>editTarget(det,T,i,holder);
+    grid.append(b); });
+  top.querySelector('#tg-add').onclick=()=>{T.push(['新項目',[],'']); editTarget(det,T,T.length-1,holder);};
+  top.querySelector('#tg-reset').onclick=()=>{ if(!confirm('恢復成預設組合？自己改過的會被取代。')) return; try{localStorage.removeItem(TG_KEY)}catch(e){} TGS.sel=-1; holder.innerHTML=''; targetsBody(holder); };
+  top.querySelector('#tg-xls').onclick=()=>exportXlsx(`對象方格_${state.branch||'全公司'}_${BASE()}`,['主要項目','配對條件','說明','車輛數','占比(%)','同意個資'],T.map((t,i)=>[t[0],t[1].join(' × '),t[2]||'',lists[i].length,+pct(lists[i].length,rows.length).toFixed(1),lists[i].filter(consent).length]));
+  if(TGS.sel>=0&&TGS.sel<T.length) showTarget(det,T[TGS.sel],lists[TGS.sel],true);
+}
+function showTarget(det,t,list,quiet){
+  det.innerHTML=''; const d=panel(det,`對象名單：${esc(t[0])}`,`${t[1].map(esc).join(' × ')}；${fmt(list.length)} 台`);
+  const bx=el('<div class="btn-row" style="margin-bottom:8px"><button type="button" class="btn">⤓ 匯出這份對象名單（Excel）</button></div>'); bx.querySelector('button').onclick=()=>exportVehicles(`對象方格_${t[0]}_${BASE()}`,list); d.append(bx);
+  if(!list.length){ d.append(el('<p class="note">目前沒有符合全部條件的車輛。</p>')); return; }
+  const g=el('<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:16px"></div>'); d.append(g);
+  const dist=(title,fn)=>{ const m={}; list.forEach(x=>{const k=fn(x)||'—'; m[k]=(m[k]||0)+1}); const q=panel(g,title,''); hbars(q,Object.entries(m).sort((a,b)=>b[1]-a[1]).slice(0,10).map(([k,n])=>({l:k,n,txt:fmt(n)+'（'+p1(pct(n,list.length))+'）'}))); };
+  dist('服務廠',x=>x.br); dist('車型',x=>x.model); dist('服務專員',x=>x.adv); dist('轄區',x=>x.city+(x.dist||''));
+  if(!quiet) det.scrollIntoView({block:'start'});
+}
+function editTarget(det,T,i,holder){
+  const t=T[i]; const groups={}; CONDS.forEach((v,k)=>(groups[v.g]=groups[v.g]||[]).push(k));
+  const opts=cur=>'<option value="">（不使用）</option>'+Object.keys(groups).map(g=>`<optgroup label="${esc(g)}">${groups[g].map(k=>`<option value="${esc(k)}" ${k===cur?'selected':''}>${esc(k)}</option>`).join('')}</optgroup>`).join('');
+  det.innerHTML=''; const d=panel(det,'修改方格','配對條件 2～3 個，全部符合才列入；存在這台電腦的瀏覽器');
+  const f=el(`<div class="filters"><label>主要項目<input id="tg-name" value="${esc(t[0])}" maxlength="20"></label>${[0,1,2].map(k=>`<label>配對條件 ${k+1}<select data-k="${k}">${opts(t[1][k]||'')}</select></label>`).join('')}<label style="grid-column:1/-1">說明<input id="tg-desc" value="${esc(t[2]||'')}" maxlength="60"></label></div>`);
+  d.append(f); const bx=el('<div class="btn-row" style="margin-top:10px"><button type="button" class="btn" data-a="ok">儲存</button><button type="button" class="btn" data-a="del">刪除這個方格</button><button type="button" class="btn" data-a="no">取消</button></div>'); d.append(bx);
+  const redraw=()=>{holder.innerHTML=''; targetsBody(holder);};
+  bx.querySelector('[data-a=ok]').onclick=()=>{ const cs=[...new Set([...f.querySelectorAll('select')].map(s=>s.value).filter(Boolean))]; const name=f.querySelector('#tg-name').value.trim();
+    if(!name){ alert('請輸入主要項目名稱'); return; } if(cs.length<2){ alert('請至少選 2 個不同的配對條件'); return; }
+    T[i]=[name,cs,f.querySelector('#tg-desc').value.trim()]; tgSave(T); TGS.sel=i; redraw(); };
+  bx.querySelector('[data-a=del]').onclick=()=>{ if(!confirm('刪除「'+t[0]+'」方格？')) return; T.splice(i,1); tgSave(T); TGS.sel=-1; redraw(); };
+  bx.querySelector('[data-a=no]').onclick=redraw;
+  det.scrollIntoView({block:'start'});
 }
 
 function pageAbout(main){
