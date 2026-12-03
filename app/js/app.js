@@ -659,6 +659,7 @@ const notIn12=names=>x=>!names.some(n=>partIn12(x,n));
 // 目前販售的護照只有五夠美、十再美（2418 確認 2026-12-03），美容與保養推廣都用這兩種
 const PASSPORTS=['五夠美會員','十再美會員'];
 const hasPassport=x=>String(vv(x,'會員護照')).split('、').some(m=>PASSPORTS.includes(m));
+const insDays=x=>x.insDue?Math.floor((new Date(x.insDue)-TODAY())/864e5):NaN;
 const COND_EXTRA=[
  ['回廠','近 180 天有回廠',x=>x.days<=180],['回廠','近 12 個月有回廠',x=>x.days<=365],['回廠','超過 90 天未回廠',x=>x.days>90],['回廠','超過 180 天未回廠',x=>x.days>180],
  ['車齡里程','車齡 3 年以上',x=>x.age>=3],['車齡里程','車齡 5 年以上',x=>x.age>=5],['車齡里程','總里程 8 萬公里以上',x=>x.km>=80000],['車齡里程','總里程 10 萬公里以上',x=>x.km>=100000],
@@ -667,28 +668,43 @@ const COND_EXTRA=[
  ['零件','近 12 個月未換煞車零件',notIn12(['來令片','前碟盤','後碟盤','後分泵'])],
  ['零件','近 12 個月未換底盤件',notIn12(['後避震器','右三角架','左三角架','李仔串','前輪軸承','後輪軸承'])],
  ['零件','近 12 個月未換冷氣零件',notIn12(['空調濾網','冷凝器'])],
- ['零件','近 12 個月未換輪胎',notIn12(['輪胎'])],
+ ['零件','近 12 個月未換輪胎',notIn12(['輪胎'])],['零件','近 12 個月未換電瓶',notIn12(['電瓶'])],['零件','近 12 個月未換雨刷',notIn12(['雨刷'])],
+ // 特殊零件安檢＝止檔器、油箱蓋（2418 確認 2026-12-03：藉安檢增加回廠消費檢出）；零件紀錄自 2024-01 起
+ ['零件','2024 年起未換止檔器／油箱蓋',x=>!x.parts['止檔器']&&!x.parts['油箱蓋']],
  ['定保','近 12 個月定保 2 次以上',x=>+vv(x,'一年回廠定保次數')>=2],
  ['美容','近 12 個月美容 2 次以上',x=>beautyN(x)>=2],['美容','年度美容 6,000 元以上',x=>beautyAmt(x)>=6000],
  ['會員護照','有五夠美／十再美護照',hasPassport],['會員護照','無五夠美／十再美護照',x=>!hasPassport(x)],
  ...PASSPORTS.map(m=>['會員護照','有'+m.replace('會員','')+'護照',x=>String(vv(x,'會員護照')).split('、').includes(m)]),
- ['保險','有續保',x=>x.ins==='有續保'],['聯絡','同意使用個資',x=>vv(x,'車主授權狀態')==='同意使用個資'],
+ ['保險','有續保',x=>x.ins==='有續保'],
+ // 續保到期（UIO）：距資料基準日的天數，配合續保活動（2026-12-03）
+ ['保險','保險 30 天內到期',x=>{const d=insDays(x); return d>=0&&d<=30;}],['保險','保險 31～60 天到期',x=>{const d=insDays(x); return d>30&&d<=60;}],['保險','保險 61～90 天到期',x=>{const d=insDays(x); return d>60&&d<=90;}],
+ ['保險','保險已到期 30 天內',x=>{const d=insDays(x); return d<0&&d>=-30;}],['聯絡','同意使用個資',x=>vv(x,'車主授權狀態')==='同意使用個資'],
 ];
 const CONDS=(()=>{const m=new Map(); COND_EXTRA.forEach(c=>m.set(c[1],{g:'補充條件｜'+c[0],f:c[2]})); TAGS.forEach(t=>{ if(t[5]&&!m.has(t[2])) m.set(t[2],{g:t[0],f:t[5]}); }); return m;})();
 // [主要項目, 配對條件（2～3 個）, 說明]
 const TG_PRESET=[
  ['定保過渡期',['車齡3-5Y','新車保固到期前後 90 天','近 12 個月有回廠'],'保固將結束或剛結束、仍有回廠的車，銜接自費定保'],
  ['美容愛好者',['近 12 個月美容 2 次以上','年度美容 6,000 元以上','超過 90 天未回廠'],'美容常客，超過 3 個月沒來，邀約美容活動'],
- ['特殊零件安檢',['車齡 5 年以上','總里程 8 萬公里以上','近 12 個月未換煞車零件'],'高車齡、高里程且近一年沒換煞車零件，邀約安檢'],
+ ['特殊零件安檢',['車齡 5 年以上','2024 年起未換止檔器／油箱蓋','超過 90 天未回廠'],'止檔器、油箱蓋安檢，邀約回廠並增加消費檢出'],
  ['高里程通勤車',['年里程超過2萬公里','主力車型（T33／P15／B18）','近 12 個月未換輪胎'],'里程 × 車型 × 項目：用車量大，推輪胎與保養'],
  ['高忠誠車主',['近 180 天有回廠','指定服務專員','高年度消費價值客'],'常回廠、固定服專、年消費 3 萬以上'],
  ['有續保未回',['有續保','超過 180 天未回廠','同意使用個資'],'在裕信續保但半年以上沒回廠，可聯絡'],
+ ['續保招攬',['保險 30 天內到期','同意使用個資'],'保險 30 天內到期（UIO 續保到期），搭配續保活動'],
  ['有費台數專案',['新車保固已到期','近12個月定保0次','近 12 個月有回廠'],'過保後有回廠但沒做定保，推自費定保專案'],
  ['底盤安檢',['車齡8Y以上','總里程 10 萬公里以上','近 12 個月未換底盤件'],'高車齡、高里程且近一年沒換底盤件'],
- ['季節活動（冷氣）',['車齡 3 年以上','近 12 個月未換冷氣零件','近 12 個月有回廠'],'夏季前冷氣檢查，可依季節換成其他項目'],
+ ['季節活動（冷氣）',['車齡 3 年以上','近 12 個月未換冷氣零件','近 12 個月有回廠'],'夏季冷氣檢查；可依下方季節行事曆換主題'],
  ['護照會員喚回',['有五夠美／十再美護照','超過 180 天未回廠','同意使用個資'],'已買五夠美／十再美卻半年以上沒回廠，提醒使用權益'],
  ['美容護照推廣',['無五夠美／十再美護照','近 12 個月美容 2 次以上','近 180 天有回廠'],'常做美容但沒有護照，推五夠美／十再美'],
  ['保養護照推廣',['無五夠美／十再美護照','近 12 個月定保 2 次以上','車齡1-3Y'],'定保準時的年輕車，推五夠美／十再美'],
+];
+// 季節活動行事曆（2418 2026-12-03）：依月份換主題，可一鍵套用到「季節活動」方格
+const SEASONS=[
+ [[1,2],'春節前美容／出遊健檢','年前美容鍍膜、出遊前輪胎與電瓶檢查',['年度美容 6,000 元以上','近 12 個月有回廠']],
+ [[3,4],'清明連假輪胎煞車','連假長途前輪胎、煞車檢查',['車齡 3 年以上','近 12 個月未換輪胎','近 12 個月有回廠']],
+ [[5,6],'梅雨季雨刷','雨刷、輪胎胎紋、燈光檢查',['近 12 個月未換雨刷','近 12 個月有回廠']],
+ [[7,8],'夏季冷氣','冷氣（空調濾網、冷凝器）、水箱冷卻檢查',['車齡 3 年以上','近 12 個月未換冷氣零件','近 12 個月有回廠']],
+ [[9,10],'颱風季底盤雨刷','颱風前雨刷、底盤與排水檢查',['車齡 5 年以上','近 12 個月未換底盤件','近 12 個月有回廠']],
+ [[11,12],'冬季電瓶','天冷電瓶檢測、年終保養',['車齡 3 年以上','近 12 個月未換電瓶','近 12 個月有回廠']],
 ];
 const TG_KEY='yxTargets';
 const tgLoad=()=>{try{const s=JSON.parse(localStorage.getItem(TG_KEY)||'null'); if(Array.isArray(s)&&s.length) return s;}catch(e){} return TG_PRESET.map(t=>[t[0],t[1].slice(),t[2]]);};
@@ -709,7 +725,14 @@ function targetsBody(holder){
   const consent=x=>vv(x,'車主授權狀態')==='同意使用個資';
   const lists=T.map(t=>rows.filter(x=>tgMatch(t[1],x)));
   const top=el(`<section class="panel"><div class="panel-h"><h2>${state.branch?esc(state.branch):'全公司'}｜${fmt(rows.length)} 台</h2><p>資料基準日 ${esc(BASE())}；方格數字＝符合全部條件的車輛數</p></div><div class="tg-grid"></div><div class="btn-row" style="margin-top:12px"><button type="button" class="btn" id="tg-add">＋ 新增方格</button><button type="button" class="btn" id="tg-reset">恢復預設組合</button><button type="button" class="btn" id="tg-xls">⤓ 匯出方格總表（Excel）</button></div></section>`);
-  holder.append(top); const grid=top.querySelector('.tg-grid'); const det=el('<div></div>'); holder.append(det);
+  holder.append(top); const grid=top.querySelector('.tg-grid');
+  // 季節活動行事曆
+  const mon=new Date(BASE()).getMonth()+1;
+  const cal=panel(holder,'季節活動行事曆','「季節活動」可依月份換主題；點「套用」把該主題的條件放到季節活動方格（本月以底色標示）');
+  cal.append(el(`<div class="tg-cal">${SEASONS.map((s,k)=>{const n=rows.filter(x=>tgMatch(s[3],x)).length; return `<div class="tg-mon${s[0].includes(mon)?' on':''}"><div class="tg-mon-h">${s[0][0]}～${s[0][1]} 月｜${esc(s[1])}</div><div class="note">${esc(s[2])}</div><div class="tg-conds">${s[3].map(c=>`<span class="tg-chip">${esc(c)}</span>`).join('<span class="tg-x">×</span>')}</div><div class="tg-n"><b class="num">${fmt(n)}</b> 台</div><button type="button" class="btn btn-xs" data-s="${k}">套用到季節活動方格</button></div>`}).join('')}</div>`));
+  cal.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>{ const s=SEASONS[+b.dataset.s]; let i=T.findIndex(t=>String(t[0]).startsWith('季節活動')); const item=['季節活動（'+s[1]+'）',s[3].slice(),s[2]+'；'+s[0][0]+'～'+s[0][1]+' 月主題'];
+    if(i<0){ T.push(item); i=T.length-1; } else T[i]=item; tgSave(T); TGS.sel=i; holder.innerHTML=''; targetsBody(holder); });
+  const det=el('<div></div>'); holder.append(det);
   T.forEach((t,i)=>{ const n=lists[i].length, ok=lists[i].filter(consent).length, bad=t[1].filter(c=>!CONDS.has(c));
     const b=el(`<div class="tg-tile${TGS.sel===i?' on':''}"><button type="button" class="tg-main">${esc(t[0])}</button>
       <div class="tg-conds">${t[1].map(c=>`<span class="tg-chip${CONDS.has(c)?'':' bad'}">${esc(c)}</span>`).join('<span class="tg-x">×</span>')}</div>
@@ -796,7 +819,7 @@ function oppReason(o,x){
 function prepVehicles(X){
   const C={}; X.cols.forEach((c,i)=>C[c]=i);
   const num=s=>s===''?NaN:+s;
-  const rows=X.rows.map(r=>({r,plate:r[0],pn:r[0].toUpperCase().replace(/[-\s]/g,''),owner:r[1],mob:r[3],age:num(r[C['車齡（年）']]),km:num(r[C['最後有效里程']]),w:r[C['系統保固狀態']],br:r[C['服務廠']],adv:r[C['服務專員']],tech:C['技師']!==undefined?r[C['技師']]:'',sales:r[C['關懷業務']],model:r[C['車型分類']]||r[C['車型']],rawModel:r[C['車型']],days:num(r[C['距上次回廠天數']]),spend:num(r[C['12個月工單金額']])||0,opps:C['商機']!==undefined&&r[C['商機']]?r[C['商機']].split(';').map(s=>{const [code,param]=s.split(':'), ru=ruleOf(code); return {code,name:ru.name,amt:ru.price||0,param,rule:ru}}):[],oppAmt:C['商機金額']!==undefined?num(r[C['商機金額']])||0:0,parts:C['零件紀錄']!==undefined&&r[C['零件紀錄']]?Object.fromEntries(r[C['零件紀錄']].split(';').map(s=>s.split('='))):{},sp:(r[C['活動對象']??C['特殊名單']]||'').split(/[、,，]/).map(s=>s.trim()).filter(Boolean),city:(r[C['轄區縣市']]||'').replace(/臺/g,'台').replace(/巿/g,'市'),dist:r[C['轄區區域']]||'',ins:C['續保']!==undefined?(r[C['續保']]||''):'',itype:C['保險種類']!==undefined?(r[C['保險種類']]||''):''}));
+  const rows=X.rows.map(r=>({r,plate:r[0],pn:r[0].toUpperCase().replace(/[-\s]/g,''),owner:r[1],mob:r[3],age:num(r[C['車齡（年）']]),km:num(r[C['最後有效里程']]),w:r[C['系統保固狀態']],br:r[C['服務廠']],adv:r[C['服務專員']],tech:C['技師']!==undefined?r[C['技師']]:'',sales:r[C['關懷業務']],model:r[C['車型分類']]||r[C['車型']],rawModel:r[C['車型']],days:num(r[C['距上次回廠天數']]),spend:num(r[C['12個月工單金額']])||0,opps:C['商機']!==undefined&&r[C['商機']]?r[C['商機']].split(';').map(s=>{const [code,param]=s.split(':'), ru=ruleOf(code); return {code,name:ru.name,amt:ru.price||0,param,rule:ru}}):[],oppAmt:C['商機金額']!==undefined?num(r[C['商機金額']])||0:0,parts:C['零件紀錄']!==undefined&&r[C['零件紀錄']]?Object.fromEntries(r[C['零件紀錄']].split(';').map(s=>s.split('='))):{},sp:(r[C['活動對象']??C['特殊名單']]||'').split(/[、,，]/).map(s=>s.trim()).filter(Boolean),city:(r[C['轄區縣市']]||'').replace(/臺/g,'台').replace(/巿/g,'市'),dist:r[C['轄區區域']]||'',ins:C['續保']!==undefined?(r[C['續保']]||''):'',itype:C['保險種類']!==undefined?(r[C['保險種類']]||''):'',insDue:C['續保到期']!==undefined?(r[C['續保到期']]||''):''}));
   rows.forEach(x=>x.renew=renewOf(x));
   const owners={}; rows.forEach(x=>{const k=x.owner+'|'+(x.mob||x.plate); (owners[k]=owners[k]||[]).push(x); x.ok=k});
   const count=f=>{const m={}; rows.forEach(x=>{const k=f(x); if(k) m[k]=(m[k]||0)+1}); return Object.entries(m).sort((a,b)=>b[1]-a[1])};
@@ -902,8 +925,8 @@ function specialBody(holder){
 // 車輛名單匯出 Excel 的共用欄位
 function exportVehicles(name,list){
   const g=(x,k)=>V.C[k]!==undefined?x.r[V.C[k]]||'':'';
-  const H=[V.deid?'車輛編碼':'牌照號碼',...(V.deid?[]:['車主']),'車型','車型代碼','車齡（年）','最後里程','保固狀態','服務廠','服務專員','技師','關懷業務','轄區縣市','轄區區域','距上次回廠（天）','12個月工單金額','商機金額','商機項目','換車建議','活動對象','最高單筆消費','最低單筆消費','續保','保險種類'];
-  const R=list.map(x=>[x.plate,...(V.deid?[]:[x.owner]),x.model||'',x.rawModel||'',isNaN(x.age)?'':+x.age.toFixed(1),isNaN(x.km)?'':x.km,x.w||'',x.br||'',x.adv||'',x.tech||'',x.sales||'',x.city,x.dist,isNaN(x.days)?'':x.days,x.spend,x.oppAmt,x.opps.map(o=>o.name).join('、'),x.renew?x.renew.level+'：'+x.renew.why:'',x.sp.join('、'),+g(x,'最高單筆消費')||'',+g(x,'最低單筆消費')||'',x.ins,x.itype]);
+  const H=[V.deid?'車輛編碼':'牌照號碼',...(V.deid?[]:['車主']),'車型','車型代碼','車齡（年）','最後里程','保固狀態','服務廠','服務專員','技師','關懷業務','轄區縣市','轄區區域','距上次回廠（天）','12個月工單金額','商機金額','商機項目','換車建議','活動對象','最高單筆消費','最低單筆消費','續保','保險種類','續保到期'];
+  const R=list.map(x=>[x.plate,...(V.deid?[]:[x.owner]),x.model||'',x.rawModel||'',isNaN(x.age)?'':+x.age.toFixed(1),isNaN(x.km)?'':x.km,x.w||'',x.br||'',x.adv||'',x.tech||'',x.sales||'',x.city,x.dist,isNaN(x.days)?'':x.days,x.spend,x.oppAmt,x.opps.map(o=>o.name).join('、'),x.renew?x.renew.level+'：'+x.renew.why:'',x.sp.join('、'),+g(x,'最高單筆消費')||'',+g(x,'最低單筆消費')||'',x.ins,x.itype,x.insDue||'']);
   exportXlsx(name,H,R);
 }
 
@@ -1225,7 +1248,7 @@ function lookupDetail(holder,plate){
     ${kv([[V.deid?'車輛編碼':'牌照號碼',esc(x.plate)],['車型分類',dash(g('車型分類'))],['車型代碼',dash(g('車型'))],['車齡',dash(g('車齡'))+(g('車齡（年）')?`（${g('車齡（年）')} 年）`:'')],['領牌日',dash(g('領牌日'))],['最後有效里程',g('最後有效里程')?fmt(+g('最後有效里程'))+' km':'—'],['系統保固狀態',wPill(g('系統保固狀態'))],['保固到期日（年限）',dash(g('保固到期日'))],['保固說明',dash(g('保固說明'))],['原 Excel 新車保固到期',dash(g('新車保固到期（原 Excel）'))+(wDiff?'<span class="pill r">與系統判定不同</span>':'')],['服務廠',dash(g('服務廠'))],['服務專員',dash(g('服務專員'))],['技師',dash(g('技師'))],['指定服專',dash(g('指定服專'))]])}</section>`);
   grid.append(vcard);
   const s=el(`<section class="panel"><div class="panel-h"><h2>回廠與消費</h2><p>12 個月＝${RO_RANGE()} 工單</p></div>${kv([
-    ['最後定保日期',dash(g('最後定保日期'))],['上次定保里程',g('上次定保里程')?fmt(+g('上次定保里程'))+' km':'—'],['前一工單日期',dash(g('前一工單日期'))],['距上次回廠',g('距上次回廠天數')?fmt(+g('距上次回廠天數'))+' 天':'—'],['一年回廠定保次數',dash(g('一年回廠定保次數'))],['定保頻率',dash(g('定保頻率'))],['近 3 個月消費',g('近3個月消費')?'NT$'+fmt(+g('近3個月消費')):'—'],['美容一年消費',g('美容一年消費')?'NT$'+fmt(+g('美容一年消費'))+'（'+esc(g('美容消費等級'))+'）':'—'],['輪胎',g('輪胎年更換次數')?`一年換 ${esc(g('輪胎年更換次數'))} 次，最後 ${dash(g('輪胎最後更換'))}`:'一年內未更換'],['電瓶',g('電瓶年更換次數')?`一年換 ${esc(g('電瓶年更換次數'))} 次，最後 ${dash(g('電瓶最後更換'))}`:'一年內未更換'],['12 個月工單',`${fmt(+g('12個月工單數'))} 張、NT$${fmt(+g('12個月工單金額'))}`],['其中定保／輪胎／電瓶／美容',`NT$${fmt(+g('12個月定保金額'))}／${fmt(+g('12個月輪胎金額'))}／${fmt(+g('12個月電瓶金額'))}／${fmt(+g('12個月美容金額'))}`],['單筆消費（最高／最低）',g('最高單筆消費')?`NT$${fmt(+g('最高單筆消費'))}／NT$${fmt(+g('最低單筆消費'))}`:'—'],['回廠偏好',[g('回廠時段偏好')&&g('回廠時段偏好')+'回廠',g('指定服務廠')&&'指定 '+g('指定服務廠'),g('指定技師')&&'指定技師 '+g('指定技師')].filter(Boolean).map(esc).join('、')||'—'],['延長保固到期',dash(g('延長保固到期'))],['續保',g('續保')==='有續保'?'<span class="pill g">有續保</span>':dash(g('續保'))],['保險種類',dash(g('保險種類'))]])}</section>`);
+    ['最後定保日期',dash(g('最後定保日期'))],['上次定保里程',g('上次定保里程')?fmt(+g('上次定保里程'))+' km':'—'],['前一工單日期',dash(g('前一工單日期'))],['距上次回廠',g('距上次回廠天數')?fmt(+g('距上次回廠天數'))+' 天':'—'],['一年回廠定保次數',dash(g('一年回廠定保次數'))],['定保頻率',dash(g('定保頻率'))],['近 3 個月消費',g('近3個月消費')?'NT$'+fmt(+g('近3個月消費')):'—'],['美容一年消費',g('美容一年消費')?'NT$'+fmt(+g('美容一年消費'))+'（'+esc(g('美容消費等級'))+'）':'—'],['輪胎',g('輪胎年更換次數')?`一年換 ${esc(g('輪胎年更換次數'))} 次，最後 ${dash(g('輪胎最後更換'))}`:'一年內未更換'],['電瓶',g('電瓶年更換次數')?`一年換 ${esc(g('電瓶年更換次數'))} 次，最後 ${dash(g('電瓶最後更換'))}`:'一年內未更換'],['12 個月工單',`${fmt(+g('12個月工單數'))} 張、NT$${fmt(+g('12個月工單金額'))}`],['其中定保／輪胎／電瓶／美容',`NT$${fmt(+g('12個月定保金額'))}／${fmt(+g('12個月輪胎金額'))}／${fmt(+g('12個月電瓶金額'))}／${fmt(+g('12個月美容金額'))}`],['單筆消費（最高／最低）',g('最高單筆消費')?`NT$${fmt(+g('最高單筆消費'))}／NT$${fmt(+g('最低單筆消費'))}`:'—'],['回廠偏好',[g('回廠時段偏好')&&g('回廠時段偏好')+'回廠',g('指定服務廠')&&'指定 '+g('指定服務廠'),g('指定技師')&&'指定技師 '+g('指定技師')].filter(Boolean).map(esc).join('、')||'—'],['延長保固到期',dash(g('延長保固到期'))],['續保',g('續保')==='有續保'?'<span class="pill g">有續保</span>':dash(g('續保'))],['保險種類',dash(g('保險種類'))],['續保到期',x.insDue?esc(x.insDue)+(isNaN(insDays(x))?'':insDays(x)>=0?'（'+fmt(insDays(x))+' 天後）':'（已過 '+fmt(-insDays(x))+' 天）'):'—']])}</section>`);
   if(x.opps.length){ const op=el(`<section class="panel"><div class="panel-h"><h2>商機建議</h2><p>${x.opps.length} 項，潛在金額 NT$${fmt(x.oppAmt)}；規則判斷，聯絡前請確認車況</p></div><div class="tbl-wrap"><table><thead><tr><th class="l">商機</th><th class="l">原因</th><th>預估金額</th></tr></thead><tbody>${x.opps.map(o=>`<tr><td class="l"><b>${esc(o.name)}</b></td><td class="l">${esc(oppReason(o,x))}</td><td class="num">${o.amt?'NT$'+fmt(o.amt):'<span class="pill y">待提供</span>'}</td></tr>`).join('')}</tbody></table></div></section>`); grid.after(op); }
   holder.append(s);
   const pr=(g('零件紀錄')||'').split(';').filter(Boolean).map(s=>s.split('=')).sort((a,b)=>b[1].localeCompare(a[1]));

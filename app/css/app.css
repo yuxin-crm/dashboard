@@ -169,3 +169,7 @@ tbody tr.other td{color:var(--muted)}
 .tg-chip.bad{background:#fde8e8;color:var(--crit-ink);text-decoration:line-through}
 .tg-x{color:var(--muted);font-weight:700}
 .tg-n .num{font-size:24px;font-family:var(--f-num)}
+.tg-cal{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,250px),1fr));gap:12px}
+.tg-mon{border:1px solid var(--line);border-radius:var(--r);padding:10px 12px;display:grid;gap:6px;align-content:start}
+.tg-mon.on{background:var(--accent-soft);border-color:var(--accent)}
+.tg-mon-h{font-weight:700}
